@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>합격 부적 출석부</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Song+Myung&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#ffffff;
+    --ink:#22201E;
+    --muted:#6B6762;
+    --line:#E3D9D4;
+    --vermilion:#C8341F;
+    --vermilion-dark:#8A2A1A;
+    --blush:#FBEAE6;
+    --focus:#2457A6;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:"Gowun Batang",serif;
+    display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+
+  /* talisman frame */
+  .frame{flex:1;margin:12px;border:6px solid var(--vermilion);outline:1.5px solid var(--vermilion);outline-offset:-14px;
+    padding:28px 28px 20px;display:flex;flex-direction:column;min-height:0}
+
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  h1{margin:0;font-family:"Song Myung",serif;font-weight:400;font-size:clamp(28px,4vw,44px);line-height:1.1;color:var(--vermilion)}
+  header p{margin:6px 0 0;color:var(--muted);font-size:15px}
+  .total{font-size:18px;color:var(--muted);white-space:nowrap}
+  .total b{font-size:clamp(28px,4vw,40px);color:var(--vermilion);font-weight:700}
+
+  /* class tabs */
+  .tabs{display:flex;gap:10px;margin-bottom:18px}
+  .tabs button{flex:1;font:inherit;font-weight:700;font-size:clamp(18px,2.6vw,24px);padding:12px 8px;border-radius:12px;
+    border:2px solid var(--vermilion);background:#fff;color:var(--vermilion);cursor:pointer;line-height:1.25}
+  .tabs button small{display:block;font-weight:400;font-size:14px;color:var(--muted)}
+  .tabs button[aria-selected="true"]{background:var(--vermilion);color:#fff}
+  .tabs button[aria-selected="true"] small{color:#FBDDD6}
+
+  /* number grid */
+  .grid{flex:1;display:grid;grid-template-columns:repeat(7,1fr);gap:12px;align-content:start}
+  .num{position:relative;aspect-ratio:1/1;max-height:110px;width:100%;border-radius:14px;border:2px solid var(--line);background:#fff;
+    font:inherit;font-weight:700;font-size:clamp(22px,3.4vw,38px);color:var(--ink);cursor:pointer;overflow:hidden;
+    touch-action:manipulation;transition:background-color .15s,border-color .15s}
+  .num:active{transform:scale(.96)}
+  .num.on{background:var(--vermilion);border-color:var(--vermilion-dark);color:#fff}
+  .num .seal{position:absolute;right:6%;bottom:6%;font-family:"Song Myung",serif;font-weight:400;font-size:.42em;line-height:1;
+    padding:.18em .2em;border:2px solid #fff;border-radius:4px;transform:rotate(-8deg);opacity:0}
+  .num.on .seal{opacity:1}
+  .num.stamp .seal{animation:stamp .35s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes stamp{from{transform:rotate(-8deg) scale(2.4);opacity:0}to{transform:rotate(-8deg) scale(1);opacity:1}}
+  .num.hold{box-shadow:inset 0 0 0 4px #F5C04A}
+
+  button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+
+  footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;font-size:14px;color:var(--muted)}
+  footer button{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--muted);cursor:pointer}
+
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;
+    font-size:16px;opacity:0;pointer-events:none;transition:opacity .2s}
+  .toast.show{opacity:1}
+
+  @media (max-width:640px){
+    .frame{margin:8px;padding:20px 16px 14px;border-width:4px;outline-offset:-10px}
+    .grid{grid-template-columns:repeat(5,1fr);gap:8px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .num.stamp .seal{animation:none}
+    .num:active{transform:none}
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <header>
+    <div>
+      <h1>합격 부적 받으러 왔어요</h1>
+      <p>우리 반을 고르고, 내 번호를 한 번 눌러 주세요.</p>
+    </div>
+    <div class="total" aria-live="polite">전체 <b id="totalOn">0</b> / <span id="totalAll">0</span>명</div>
+  </header>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="grid" role="tabpanel" id="grid"></div>
+
+  <footer>
+    <span>잘못 눌렀다면 그 번호를 2초 동안 꾹 누르면 취소돼요.</span>
+    <button type="button" id="reset">전체 초기화</button>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const CLASSES = [
+  {name:"1반", max:27, skip:[]},
+  {name:"2반", max:27, skip:[24]},
+  {name:"3반", max:28, skip:[16]}
+];
+const KEY = "exam-charm-attendance-v1";
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {} };
+const nums = c => Array.from({length:c.max}, (_,i)=>i+1).filter(n=>!c.skip.includes(n));
+const isOn = (c,n) => !!(state[c] && state[c][n]);
+let cur = 0;
+
+/* sound: a short bright two-note chime */
+let ac;
+function chime(up = true){
+  try{
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === "suspended") ac.resume();
+    const notes = up ? [784, 1175] : [523, 392];
+    notes.forEach((f,i)=>{
+      const t = ac.currentTime + i*0.11;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.35, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (up ? 0.5 : 0.3));
+      o.connect(g).connect(ac.destination);
+      o.start(t); o.stop(t + 0.55);
+    });
+  }catch(e){}
+}
+
+let toastTimer;
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"), 1600);
+}
+
+function counts(ci){ return nums(CLASSES[ci]).filter(n=>isOn(ci,n)).length; }
+
+function renderTabs(){
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = CLASSES.map((c,i)=>`<button type="button" role="tab" aria-selected="${i===cur}" data-i="${i}">${c.name}<small>${counts(i)} / ${nums(c).length}명</small></button>`).join("");
+  tabs.querySelectorAll("button").forEach(b=>b.onclick=()=>{ cur=+b.dataset.i; render(); });
+  let on=0, all=0;
+  CLASSES.forEach((c,i)=>{ on+=counts(i); all+=nums(c).length; });
+  document.getElementById("totalOn").textContent = on;
+  document.getElementById("totalAll").textContent = all;
+}
+
+function renderGrid(){
+  const grid = document.getElementById("grid");
+  const c = CLASSES[cur];
+  grid.setAttribute("aria-label", `${c.name} 번호`);
+  grid.innerHTML = nums(c).map(n=>`<button type="button" class="num${isOn(cur,n)?" on":""}" data-n="${n}" aria-pressed="${isOn(cur,n)}" aria-label="${c.name} ${n}번">${n}<span class="seal" aria-hidden="true">합격</span></button>`).join("");
+  grid.querySelectorAll(".num").forEach(attach);
+}
+
+function render(){ renderTabs(); renderGrid(); }
+
+function attach(btn){
+  const n = +btn.dataset.n;
+  let timer = null, held = false;
+  const start = () => {
+    held = false;
+    if (!isOn(cur,n)) return;
+    btn.classList.add("hold");
+    timer = setTimeout(()=>{
+      held = true;
+      btn.classList.remove("hold");
+      delete state[cur][n]; save();
+      btn.classList.remove("on","stamp"); btn.setAttribute("aria-pressed","false");
+      chime(false); toast(`${CLASSES[cur].name} ${n}번 출석을 취소했어요`);
+      renderTabs();
+    }, 2000);
+  };
+  const end = () => { clearTimeout(timer); btn.classList.remove("hold"); };
+  btn.addEventListener("pointerdown", start);
+  ["pointerup","pointerleave","pointercancel"].forEach(e=>btn.addEventListener(e, end));
+  btn.addEventListener("contextmenu", e=>e.preventDefault());
+  btn.addEventListener("click", ()=>{
+    if (held) { held = false; return; }
+    if (isOn(cur,n)) { toast(`${CLASSES[cur].name} ${n}번은 이미 출석했어요`); return; }
+    (state[cur] = state[cur] || {})[n] = Date.now(); save();
+    btn.classList.add("on","stamp"); btn.setAttribute("aria-pressed","true");
+    chime(true); toast(`${CLASSES[cur].name} ${n}번 출석! 합격 기운 받아 가세요`);
+    renderTabs();
+  });
+}
+
+document.getElementById("reset").onclick = ()=>{
+  if (confirm("세 반의 출석 표시를 모두 지울까요?")) { state = {}; save(); render(); toast("출석 표시를 모두 지웠어요"); }
+};
+
+render();
+</script>
+</body>
+</html>
